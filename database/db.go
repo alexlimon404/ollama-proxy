@@ -1,6 +1,7 @@
 package database
 
 import (
+	"crypto/rand"
 	"fmt"
 	"log"
 
@@ -58,12 +59,32 @@ func Init(cfg *config.Config) error {
 func seed() {
 	var count int64
 	DB.Model(&model.User{}).Count(&count)
-	if count == 0 {
-		hash, err := util.HashPassword("admin")
-		if err != nil {
-			log.Fatal("failed to hash default password:", err)
-		}
-		DB.Create(&model.User{Username: "admin", Password: hash})
-		log.Println("[db] default user created: admin / admin")
+	if count > 0 {
+		return
 	}
+
+	password := randomPassword(8)
+	hash, err := util.HashPassword(password)
+	if err != nil {
+		log.Fatal("failed to hash default password:", err)
+	}
+	DB.Create(&model.User{Username: "admin", Password: hash})
+	log.Printf("\n"+
+		"  ┌─────────────────────────────────────┐\n"+
+		"  │  Admin account created               │\n"+
+		"  │  Login    : admin                    │\n"+
+		"  │  Password : %-24s│\n"+
+		"  │  Change it after first login!        │\n"+
+		"  └─────────────────────────────────────┘\n", password)
+}
+
+// randomPassword generates a numeric password of n digits.
+func randomPassword(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	digits := make([]byte, n)
+	for i, v := range b {
+		digits[i] = '0' + v%10
+	}
+	return string(digits)
 }

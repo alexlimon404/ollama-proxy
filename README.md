@@ -1,30 +1,45 @@
 # ollama-proxy
 
-A universal logging proxy for [Ollama](https://ollama.com/) with a built-in admin panel.
+> Transparent logging proxy for [Ollama](https://ollama.com/) with a web admin panel.
+> Drop it in front of any Ollama instance — every request is logged, load-balanced, and inspectable.
 
-Place it between **any HTTP client** (OpenAI-compatible apps, LangChain, custom scripts, etc.) and one or more Ollama instances. Every request is logged with full details — headers, body, response time, status code — and viewable through the web UI.
+[![Go](https://img.shields.io/badge/Go-1.24-blue?logo=go)](https://golang.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![SQLite](https://img.shields.io/badge/DB-SQLite%20%7C%20PostgreSQL-blue?logo=sqlite)](https://sqlite.org)
 
 ```
-Your App → http://proxy:8080/api/... → Ollama #1
-                                     → Ollama #2
-                                     → Ollama #N  (round-robin)
+OpenAI SDK  ──┐
+LangChain   ──┤                        ┌─► Ollama #1 (GPU server)
+curl        ──┼──► ollama-proxy:8080 ──┤
+Any client  ──┘     (logs + LB)        ├─► Ollama #2 (GPU server)
+                                       └─► Ollama #N  (round-robin)
 ```
+
+---
+
+## Why
+
+- You run multiple Ollama instances and want **load balancing** without a separate proxy
+- You want to see **exactly what your app sends** to Ollama (full request/response bodies)
+- You need **usage statistics** — which models, which clients, how fast, how many errors
+- Single binary, zero dependencies, works with SQLite or PostgreSQL
 
 ---
 
 ## Features
 
-- **Transparent proxy** — supports all Ollama native endpoints (`/api/*`) and OpenAI-compatible endpoints (`/v1/*`). Streaming responses work out of the box.
-- **Request logging** — every request stored in SQLite: method, path, headers, body, status code, response time, client IP.
-- **Load balancing** — round-robin across multiple Ollama instances with per-service enable/disable toggle.
-- **Admin panel** — dashboard with charts, request log viewer with filters, service management, user management.
-- **Single binary** — frontend assets and templates are embedded; no external files needed at runtime.
+| | |
+|---|---|
+| 🔀 **Transparent proxy** | All `/api/*` and `/v1/*` (OpenAI-compatible) endpoints. Streaming (SSE) works. |
+| ⚖️ **Load balancing** | Round-robin across multiple Ollama instances. Enable/disable per instance. |
+| 📋 **Full request logging** | Method, path, headers, body, status, duration, client IP — stored per request. |
+| 🖥️ **Admin panel** | Dashboard with charts, filterable log viewer, service & user management. |
+| 🗄️ **SQLite / PostgreSQL** | SQLite by default (zero setup), PostgreSQL for multi-instance deployments. |
+| 📦 **Single binary** | HTML, CSS, JS embedded — copy one file, run, done. |
 
 ---
 
 ## Quick Start
-
-### From source
 
 ```bash
 git clone https://github.com/your-org/ollama-proxy
@@ -33,35 +48,25 @@ go build -o ollama-proxy .
 ./ollama-proxy
 ```
 
-Open **http://localhost:8080/admin/** and log in with `admin` / `admin`.
+Open **http://localhost:8080/admin/** → login with `admin` and the password printed in the terminal on first run → add your Ollama URL on the **Services** page.
 
-Add your Ollama instance URL on the **Services** page (e.g. `http://localhost:11434`).
-
-Point your app at the proxy:
+Point your app at the proxy instead of Ollama directly:
 
 ```bash
-# before
+# was
 OLLAMA_HOST=http://localhost:11434
+OPENAI_BASE_URL=http://localhost:11434/v1
 
-# after
+# now
 OLLAMA_HOST=http://localhost:8080
+OPENAI_BASE_URL=http://localhost:8080/v1
 ```
 
 ---
 
 ## Configuration
 
-All options can be set via **CLI flags** or **environment variables**.
-
-| Flag | Env | Default | Description |
-|---|---|---|---|
-| `--port` | `PORT` | `8080` | Listen port |
-| `--db` | `DB_PATH` | `./ollama-proxy.db` | SQLite database path |
-| `--secret` | `SECRET` | `change-me-in-production` | Session cookie secret |
-| `--max-body-log` | `MAX_BODY_LOG` | `65536` | Max request/response body stored per log entry (bytes) |
-| `--log-level` | `LOG_LEVEL` | `info` | Log level: debug, info, warn, error |
-
-Example:
+Copy `.env.example` to `.env` and adjust, or use CLI flags:
 
 ```bash
 ./ollama-proxy \
@@ -69,6 +74,34 @@ Example:
   --db /var/lib/ollama-proxy/data.db \
   --secret "$(openssl rand -hex 32)"
 ```
+
+| Flag | Env | Default | Description |
+|---|---|---|---|
+| `--port` | `PORT` | `8080` | Listen port |
+| `--db-driver` | `DB_DRIVER` | `sqlite` | `sqlite` or `postgres` |
+| `--db` | `DB_PATH` | `./ollama-proxy.db` | SQLite file path |
+| `--db-dsn` | `DB_DSN` | — | PostgreSQL DSN (`postgres://user:pass@host/db`) |
+| `--secret` | `SECRET` | `change-me` | Session cookie secret (change in production!) |
+| `--max-body-log` | `MAX_BODY_LOG` | `65536` | Max bytes of request/response body stored per log |
+
+### PostgreSQL
+
+```env
+DB_DRIVER=postgres
+DB_DSN=postgres://user:password@localhost:5432/ollama_proxy?sslmode=disable
+```
+
+---
+
+## Admin Panel
+
+| Page | URL |
+|---|---|
+| Dashboard | `/admin/` — total requests, avg latency, RPS, hourly chart |
+| Logs | `/admin/logs` — filter by path, IP, status, service, date |
+| Log detail | `/admin/logs/:id` — full headers and bodies |
+| Services | `/admin/services` — add/edit/delete/ping Ollama instances |
+| Users | `/admin/users` — manage admin panel access |
 
 ---
 
@@ -84,35 +117,27 @@ FROM alpine:3.20
 WORKDIR /app
 COPY --from=builder /app/ollama-proxy .
 EXPOSE 8080
-CMD ["./ollama-proxy", "--db", "/data/ollama-proxy.db"]
+CMD ["./ollama-proxy"]
 ```
 
 ```bash
 docker build -t ollama-proxy .
-docker run -p 8080:8080 -v $(pwd)/data:/data ollama-proxy
+docker run -d \
+  -p 8080:8080 \
+  -v $(pwd)/data:/data \
+  -e DB_PATH=/data/ollama-proxy.db \
+  -e SECRET=change-me \
+  ollama-proxy
 ```
 
 ---
 
-## Admin Panel
+## How It Works
 
-| Page | URL | Description |
-|---|---|---|
-| Dashboard | `/admin/` | Stats: total requests, avg latency, RPS, charts |
-| Logs | `/admin/logs` | Filterable request log table |
-| Log detail | `/admin/logs/:id` | Full headers and body for a single request |
-| Services | `/admin/services` | Add/edit/delete/ping Ollama instances |
-| Users | `/admin/users` | Manage admin panel users |
-
----
-
-## Database Schema
-
-Three tables:
-
-- **`users`** — admin panel users (bcrypt passwords)
-- **`ollama_services`** — registered Ollama instances with URL, enabled flag, weight
-- **`request_logs`** — full log of every proxied request
+1. **Request arrives** → proxy creates a log entry immediately (visible in admin panel)
+2. **Request forwarded** → to the next Ollama instance via round-robin
+3. **Response streams** → forwarded transparently to the client (SSE/streaming supported)
+4. **Log updated** → status code, response body, duration written when the request completes
 
 ---
 
@@ -121,24 +146,32 @@ Three tables:
 ```
 ollama-proxy/
 ├── main.go              # Entry point
-├── config/              # Config loading (flags + env)
+├── config/              # Config (CLI flags + .env)
 ├── database/
-│   ├── db.go            # GORM init, migrations, seed
-│   └── model/           # ORM models
-├── proxy/               # Round-robin balancer
+│   ├── db.go            # GORM init, migrations, seed admin user
+│   └── model/           # User, OllamaService, RequestLog
+├── proxy/               # Round-robin load balancer
 ├── web/
 │   ├── web.go           # Gin engine, routing, proxy handler
-│   ├── controller/      # HTTP handlers
-│   ├── middleware/       # Auth, request capture
-│   ├── service/         # Business logic
-│   ├── session/         # Session helpers
-│   ├── html/            # Embedded HTML templates
-│   └── assets/          # Embedded CSS/JS
+│   ├── controller/      # HTTP handlers (auth, logs, services, users)
+│   ├── middleware/       # Auth guard, request/response capture
+│   ├── service/         # Business logic + DB queries
+│   ├── session/         # Cookie session helpers
+│   ├── html/            # Embedded HTML templates (Bootstrap 5)
+│   └── assets/          # Embedded CSS / JS
 └── util/                # bcrypt helpers
 ```
 
 ---
 
+## Related Projects
+
+- [ollama](https://github.com/ollama/ollama) — run LLMs locally
+- [litellm](https://github.com/BerriAI/litellm) — LLM proxy with more providers
+- [openai-proxy](https://github.com/topics/openai-proxy) — similar tools for OpenAI API
+
+---
+
 ## License
 
-MIT
+MIT — free to use, modify, and distribute.
