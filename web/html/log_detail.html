@@ -1,0 +1,79 @@
+{{template "layout" .}}
+
+{{define "content"}}
+<div class="d-flex align-items-center mb-4 gap-2">
+  <a href="/admin/logs" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i></a>
+  <h5 class="mb-0 fw-bold">Log #{{.log.ID}}</h5>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-transparent border-0 pt-3 pb-0"><h6 class="mb-0">Request</h6></div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Method</dt>
+          <dd class="col-sm-8"><span class="badge bg-secondary">{{.log.Method}}</span></dd>
+
+          <dt class="col-sm-4">Path</dt>
+          <dd class="col-sm-8 font-monospace small">{{.log.Path}}</dd>
+
+          <dt class="col-sm-4">Client IP</dt>
+          <dd class="col-sm-8 font-monospace small">{{.log.ClientIP}}</dd>
+
+          <dt class="col-sm-4">User Agent</dt>
+          <dd class="col-sm-8 small text-muted">{{.log.UserAgent}}</dd>
+
+          <dt class="col-sm-4">Time</dt>
+          <dd class="col-sm-8 small">{{.log.CreatedAt.Format "2006-01-02 15:04:05"}}</dd>
+        </dl>
+        <hr>
+        <h6 class="small fw-semibold text-muted">Headers</h6>
+        <pre class="bg-light p-2 rounded small" style="max-height:200px;overflow:auto">{{.log.RequestHeaders}}</pre>
+        <h6 class="small fw-semibold text-muted">Body</h6>
+        <pre class="bg-light p-2 rounded small" style="max-height:300px;overflow:auto">{{.log.RequestBody}}</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-transparent border-0 pt-3 pb-0"><h6 class="mb-0">Response</h6></div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Status</dt>
+          <dd class="col-sm-8">
+            {{if ge .log.StatusCode 500}}<span class="badge bg-danger">{{.log.StatusCode}}</span>
+            {{else if ge .log.StatusCode 400}}<span class="badge bg-warning text-dark">{{.log.StatusCode}}</span>
+            {{else}}<span class="badge bg-success">{{.log.StatusCode}}</span>{{end}}
+          </dd>
+
+          <dt class="col-sm-4">Duration</dt>
+          <dd class="col-sm-8 font-monospace">{{.log.DurationMs}} ms</dd>
+
+          <dt class="col-sm-4">Size</dt>
+          <dd class="col-sm-8 font-monospace">{{.log.ResponseSize}} bytes</dd>
+
+          <dt class="col-sm-4">Service</dt>
+          <dd class="col-sm-8">
+            {{if .log.OllamaService}}
+            <a href="/admin/services">{{.log.OllamaService.Name}}</a>
+            <span class="text-muted small">({{.log.OllamaService.URL}})</span>
+            {{else}}<span class="text-muted">—</span>{{end}}
+          </dd>
+
+          {{if .log.Error}}
+          <dt class="col-sm-4 text-danger">Error</dt>
+          <dd class="col-sm-8 text-danger small">{{.log.Error}}</dd>
+          {{end}}
+        </dl>
+        <hr>
+        <h6 class="small fw-semibold text-muted">Headers</h6>
+        <pre class="bg-light p-2 rounded small" style="max-height:200px;overflow:auto">{{.log.ResponseHeaders}}</pre>
+        <h6 class="small fw-semibold text-muted">Body</h6>
+        <pre class="bg-light p-2 rounded small" style="max-height:300px;overflow:auto">{{.log.ResponseBody}}</pre>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}

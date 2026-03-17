@@ -1,0 +1,14 @@
+# binary
+ollama-proxy
+
+# database
+*.db
+*.db-shm
+*.db-wal
+
+# environment — contains secrets, never commit
+.env
+
+# IDE
+.idea/
+.vscode/

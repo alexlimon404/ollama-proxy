@@ -1,0 +1,28 @@
+body {
+  background-color: #f5f6fa;
+}
+
+.navbar {
+  box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+
+.card {
+  border-radius: 10px;
+}
+
+.table th {
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #6c757d;
+}
+
+.font-monospace {
+  font-size: .85em;
+}
+
+pre {
+  font-size: .8rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
